@@ -3,8 +3,10 @@ import {
 	isAppleTerminalSession,
 	type TuiMouseEvent,
 	type TuiMouseEventResult,
+	truncateToWidth,
 } from "@earendil-works/pi-tui";
 import { LOGO, type Logo, logoDrawing, logoLines, SMALL_LOGO } from "./orchestra-logo.ts";
+import { titleLines } from "./orchestra-title.ts";
 import { ThemedText } from "./themed-text.ts";
 
 /** Columns kept free at both edges of the header. */
@@ -20,8 +22,8 @@ const LOGO_CHOICES: ReadonlyArray<{ logo: Logo; minTextWidth: number }> = [
 const APPLE_TERMINAL_CHOICES = LOGO_CHOICES.filter(({ logo }) => logo === SMALL_LOGO);
 
 /**
- * The built-in startup header: the logo with the version and key hints beside it. Text shorter than the logo is
- * centered on it. Terminals too narrow for a logo show the text alone.
+ * The built-in startup header: the logo with the title, version and key hints beside it. Title and text shorter than
+ * the logo are centered on it. Terminals too narrow for a logo show the title and text alone.
  */
 export class StartupHeader implements Component {
 	/** Called on a click on the logo. `origin` is the screen cell of the full logo's top-left corner. */
@@ -50,17 +52,22 @@ export class StartupHeader implements Component {
 		const textWidth = (logo: Logo) => width - logo.rows[0]!.length - GAP - PADDING * 2;
 		const choices = isAppleTerminalSession() ? APPLE_TERMINAL_CHOICES : LOGO_CHOICES;
 		this.logo = choices.find(({ logo, minTextWidth }) => textWidth(logo) >= minTextWidth)?.logo;
-		const textLines = this.text.render(this.logo ? textWidth(this.logo) : Math.max(1, width - PADDING * 2));
+		const availableWidth = this.logo ? textWidth(this.logo) : Math.max(1, width - PADDING * 2);
+		const textLines = this.text.render(availableWidth);
 		if (this.cache?.width === width && this.cache.textLines === textLines) return this.cache.lines;
 
+		const content = [
+			...titleLines(availableWidth).map((line) => truncateToWidth(line, availableWidth, "")),
+			...textLines,
+		];
 		const padding = " ".repeat(width > PADDING * 2 ? PADDING : 0);
 		const art = this.logo ? logoLines(this.logo) : [];
 		const blank = " ".repeat(this.logo ? this.logo.rows[0]!.length : 0);
 		const gap = " ".repeat(this.logo ? GAP : 0);
-		const textTop = Math.max(0, Math.floor((art.length - textLines.length) / 2));
+		const contentTop = Math.max(0, Math.floor((art.length - content.length) / 2));
 		const lines = Array.from(
-			{ length: Math.max(art.length, textLines.length) },
-			(_, row) => padding + (art[row] ?? blank) + gap + (textLines[row - textTop] ?? ""),
+			{ length: Math.max(art.length, content.length) },
+			(_, row) => padding + (art[row] ?? blank) + gap + (content[row - contentTop] ?? ""),
 		);
 		this.cache = { width, textLines, lines };
 		return lines;

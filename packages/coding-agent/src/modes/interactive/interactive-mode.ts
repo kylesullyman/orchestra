@@ -1213,7 +1213,10 @@ export class InteractiveMode {
 					`Press ${keyText("app.tools.expand")} to show full startup help${showDetails ? " and loaded resources" : ""}.`,
 				);
 			const onboarding = () =>
-				theme.fg("dim", `Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.`);
+				theme.fg(
+					"dim",
+					`Orchestra can explain its own features and look up its docs. Ask it how to use or extend Orchestra.`,
+				);
 			const header = new StartupHeader(
 				() => `${withVersion(compactInstructions())}\n${compactOnboarding()}\n\n${onboarding()}`,
 				() => `${withVersion(expandedInstructions())}\n\n${onboarding()}`,

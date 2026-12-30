@@ -2,6 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import { type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { LOGO, type Logo, logoLines, SMALL_LOGO } from "../src/modes/interactive/components/orchestra-logo.ts";
+import { titleLines } from "../src/modes/interactive/components/orchestra-title.ts";
 import { StartupHeader } from "../src/modes/interactive/components/startup-header.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
@@ -72,6 +73,15 @@ describe("logoLines", () => {
 	});
 });
 
+describe("titleLines", () => {
+	it("draws the title in large letters where they fit, and types it elsewhere", () => {
+		const large = titleLines(46);
+		expect(large).toHaveLength(3);
+		expect(Math.max(...large.map((line) => visibleWidth(line)))).toBe(46);
+		expect(titleLines(45).map((line) => stripVTControlCharacters(line))).toEqual(["orchestra_"]);
+	});
+});
+
 describe("StartupHeader", () => {
 	const shows = (lines: readonly string[], logo: Logo) =>
 		logoLines(logo).every((line, row) => lines[row]?.startsWith(` ${line}`));
@@ -83,10 +93,10 @@ describe("StartupHeader", () => {
 			false,
 		);
 		expect(shows(header.render(80), LOGO)).toBe(true);
-		expect(header.render(80)).toHaveLength(LOGO.rows.length / 2);
 		expect(header.render(80).join("\n")).toContain("v1.2.3");
 		expect(shows(header.render(79), SMALL_LOGO)).toBe(true);
-		expect(stripVTControlCharacters(header.render(30)[0]!).trim()).toBe("v1.2.3");
+		expect(stripVTControlCharacters(header.render(30)[0]!).trim()).toBe("orchestra_");
+		expect(stripVTControlCharacters(header.render(30)[1]!).trim()).toBe("v1.2.3");
 	});
 
 	it.each([
@@ -125,7 +135,7 @@ describe("StartupHeader", () => {
 		const lines = header.render(100);
 		expect(header.render(100)).toBe(lines);
 		header.setExpanded(true);
-		expect(header.render(100)).toHaveLength(22);
+		expect(header.render(100)).toHaveLength(25);
 		expect(header.render(100).join("\n")).toContain("hint 21");
 	});
 
