@@ -231,6 +231,15 @@ export function isImageLine(line: string): boolean {
 }
 
 /**
+ * Split a line that ends with an image placed over its text: text, then a cursor move to a column (`CSI n G`), then
+ * the image. Such an image covers one row, so the text can be changed on its own. Undefined for other lines.
+ */
+export function splitTrailingImage(line: string): { text: string; image: string } | undefined {
+	const match = /\x1b\[\d+G(?=\x1b_G|\x1b\]1337;File=)/.exec(line);
+	return match ? { text: line.slice(0, match.index), image: line.slice(match.index) } : undefined;
+}
+
+/**
  * Cells covered by the image placement on an image line. Rows are relative to the line; columns are
  * absolute, with `endCol` exclusive and `Infinity` when the image width cannot be read.
  */
@@ -246,6 +255,12 @@ export interface ImageLineExtent {
  * downward; iTerm2 lines move the cursor up before drawing, so the image ends at the line.
  */
 export function getImageLineExtent(line: string): ImageLineExtent | undefined {
+	const trailing = splitTrailingImage(line);
+	if (trailing) {
+		const column = Number.parseInt(trailing.image.slice(2), 10) - 1;
+		const extent = getImageLineExtent(trailing.image.slice(trailing.image.indexOf("G") + 1));
+		return extent && { ...extent, startCol: extent.startCol + column, endCol: extent.endCol + column };
+	}
 	const kittyStart = line.indexOf(KITTY_PREFIX);
 	if (kittyStart !== -1) {
 		const controls = /\x1b_G([^;]*);/.exec(line)?.[1] ?? "";
@@ -274,8 +289,10 @@ export function getImageLineExtent(line: string): ImageLineExtent | undefined {
 	};
 }
 
-/** Remove Kitty and iTerm2 image sequences, including iTerm2's cursor-up prefix, keeping the text. */
+/** Remove Kitty and iTerm2 image sequences, including the cursor moves before them, keeping the text. */
 export function stripImageSequences(line: string): string {
+	const trailing = splitTrailingImage(line);
+	if (trailing) return trailing.text;
 	return line.replace(/\x1b_G[^\x1b]*\x1b\\/g, "").replace(/(?:\x1b\[\d+A)?\x1b\]1337;File=[^\x07]*\x07/g, "");
 }
 

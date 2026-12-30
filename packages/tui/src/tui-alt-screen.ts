@@ -29,6 +29,7 @@ import {
 	type ImageProtocol,
 	isImageLine,
 	setCapabilities,
+	splitTrailingImage,
 	type TerminalCapabilities,
 } from "./terminal-image.ts";
 import {
@@ -1577,7 +1578,8 @@ export class TuiAltScreen extends TuiBase implements ViewportTUI {
 
 		const result = [...screen];
 		for (const [row, ranges] of rangesByRow) {
-			let line = result[row] ?? "";
+			const trailing = splitTrailingImage(result[row] ?? "");
+			let line = trailing?.text ?? result[row] ?? "";
 			if (isImageLine(line)) continue;
 			const lineWidth = visibleWidth(line);
 			for (const range of ranges.sort((a, b) => b.startCol - a.startCol)) {
@@ -1589,7 +1591,7 @@ export class TuiAltScreen extends TuiBase implements ViewportTUI {
 				const after = sliceByColumn(line, endCol, Math.max(0, lineWidth - endCol), true);
 				line = `${before}${this.applySearchTextHighlight(highlighted, range.current)}${after}`;
 			}
-			result[row] = line;
+			result[row] = line + (trailing?.image ?? "");
 		}
 		return result;
 	}
@@ -1640,7 +1642,9 @@ export class TuiAltScreen extends TuiBase implements ViewportTUI {
 				},
 			};
 		}
-		return screen.map((line, row) => {
+		return screen.map((screenLine, row) => {
+			const trailing = splitTrailingImage(screenLine);
+			const line = trailing?.text ?? screenLine;
 			if (
 				row < minRow ||
 				row > maxRow ||
@@ -1648,15 +1652,15 @@ export class TuiAltScreen extends TuiBase implements ViewportTUI {
 				row > screenSelection.end.row ||
 				isImageLine(line)
 			) {
-				return line;
+				return screenLine;
 			}
 			const lineWidth = visibleWidth(line);
 			const columns = this.getSelectionColumns(line, row, screenSelection, minColumn, maxColumn);
-			if (columns.end <= columns.start) return line;
+			if (columns.end <= columns.start) return screenLine;
 			const before = sliceByColumn(line, 0, columns.start, true);
 			const selected = sliceByColumn(line, columns.start, columns.end - columns.start, true);
 			const after = sliceByColumn(line, columns.end, Math.max(0, lineWidth - columns.end), true);
-			return `${before}${this.applySelectionHighlight(selected)}${after}`;
+			return `${before}${this.applySelectionHighlight(selected)}${after}${trailing?.image ?? ""}`;
 		});
 	}
 

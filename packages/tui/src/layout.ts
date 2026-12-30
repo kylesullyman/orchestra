@@ -1,7 +1,13 @@
 import type { ScrollView } from "./components/scroll-view.ts";
 import { allocateStackSizes, visibleStackEntries } from "./components/stack.ts";
 import { getLayoutNode } from "./layout-node.ts";
-import { cropKittyImageLine, getKittyImageMetadata, getMaxKittyImageRows, isImageLine } from "./terminal-image.ts";
+import {
+	cropKittyImageLine,
+	getKittyImageMetadata,
+	getMaxKittyImageRows,
+	isImageLine,
+	splitTrailingImage,
+} from "./terminal-image.ts";
 import { type Component, CURSOR_MARKER, compositeTuiLine } from "./tui.ts";
 import {
 	extractAnsiCode,
@@ -260,7 +266,12 @@ function replaceScrollbarCell(
 	replacement: string,
 	preserveTargetBackground: boolean,
 ): string {
-	if (isImageLine(line)) return line;
+	if (isImageLine(line)) {
+		const trailing = splitTrailingImage(line);
+		if (!trailing) return line;
+		const text = replaceScrollbarCell(trailing.text, column, totalWidth, replacement, preserveTargetBackground);
+		return text + trailing.image;
+	}
 
 	const graphemeRange = getGraphemeCellRange(line, column);
 	const start = graphemeRange?.start ?? column;

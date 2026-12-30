@@ -17,6 +17,7 @@ import { ARMIN_HEIGHT, ARMIN_WIDTH, isArminPixel } from "./armin.ts";
 import { RADIUS_RAINBOW, type RadiusColors, radiusCaptions, radiusFrame } from "./easter-egg-radius.ts";
 import { formatKeyText } from "./keybinding-hints.ts";
 import { LOGO, LOGO_COLORS } from "./orchestra-logo.ts";
+import type { LogoOrigin } from "./startup-header.ts";
 
 /**
  * Fullscreen 3D easter eggs: the Orchestra logo (header logo click), Armin (/arminsayshi), and the Pi → Radius morph
@@ -35,7 +36,7 @@ import { LOGO, LOGO_COLORS } from "./orchestra-logo.ts";
  *
  * The blocks are drawn per braille dot: boxes by ray casting, the morph's prisms by scan conversion, into one depth
  * buffer. A braille cell holds 2x4 roughly square dots, so one pixel of a half-block bitmap is exactly 2x2 dots,
- * and the header logo (28x9 cells) is 56x36 dots when it lifts off.
+ * and the header logo (28x9 cells) is 56x36 dots when it lifts off. Where the header shows it as an image, it is smaller.
  */
 
 export type Rgb = readonly [number, number, number];
@@ -112,10 +113,10 @@ interface Model {
 	/** Largest share of the rows between the text rows that the model's farthest reach covers. */
 	heightShare: number;
 	/**
-	 * Top-left cell of the model's half-block rendering on screen. The model lifts off from there and replaces it.
+	 * Place of the model's flat rendering on screen, in half blocks or as an image. The model lifts off from there and replaces it.
 	 * Undefined to grow out of the center.
 	 */
-	origin: { column: number; row: number } | undefined;
+	origin: LogoOrigin | undefined;
 	/** Rows kept free of the model at the top and bottom of the screen, for text. */
 	textRows: { top: number; bottom: number };
 	motion: Motion;
@@ -227,7 +228,7 @@ const CORAL: Rgb = [228, 138, 122];
 const BLUE: Rgb = [79, 142, 179];
 const YELLOW: Rgb = [234, 182, 93];
 
-function logoModel(origin: { column: number; row: number } | undefined): Model {
+function logoModel(origin: LogoOrigin | undefined): Model {
 	return createModel(LOGO.rows[0]!.length, LOGO.rows.length, (column, row) => LOGO_COLORS[LOGO.rows[row]![column]!], {
 		// Far enough that the perspective stays mild for a model 28 blocks wide.
 		cameraDistance: 70,
@@ -1115,11 +1116,11 @@ class BlockRaster {
 }
 
 /**
- * Which easter egg to play. The logo lifts off the header's full logo, whose top-left cell is `origin`. Without it,
+ * Which easter egg to play. The logo lifts off the header's full logo at `origin`. Without it,
  * the logo grows out of the center.
  */
 export type EasterEgg3d =
-	| { kind: "logo"; origin: { column: number; row: number } | undefined }
+	| { kind: "logo"; origin: LogoOrigin | undefined }
 	| { kind: "armin" }
 	| { kind: "radius"; onLogin: (() => void) | undefined };
 
@@ -1533,16 +1534,18 @@ export class EasterEgg3dAnimation implements Component {
 	private placement(width: number, height: number, progress: number): Pick<Pose, "centerX" | "centerY" | "scale"> {
 		const { columns, rows, cameraDistance, radius, widthShare, heightShare, origin, textRows } = this.model;
 		const reach = radius * (cameraDistance / (cameraDistance - radius));
-		// Lifting off, the front face must cover exactly the half-block cells (2x2 dots per pixel) despite the
-		// perspective.
-		const startScale = origin ? (2 * (cameraDistance - DEPTH / 2)) / cameraDistance : START_SCALE;
+		// Lifting off, the front face must cover exactly the flat rendering (2x2 dots per pixel in half blocks) despite
+		// the perspective.
+		const startScale = origin
+			? (2 * origin.pixelColumns * (cameraDistance - DEPTH / 2)) / cameraDistance
+			: START_SCALE;
 		// The model ends centered between the text rows, one row clear of them.
 		const freeRows = height - textRows.top - textRows.bottom - 1;
 		const endScale = Math.max(startScale, Math.min(width * 2 * widthShare, (freeRows * 4 * heightShare) / 2) / reach);
 		const endX = width;
 		const endY = (height + textRows.top - textRows.bottom) * 2;
-		const startX = origin ? origin.column * 2 + columns : endX;
-		const startY = origin ? origin.row * 4 + rows : endY;
+		const startX = origin ? origin.column * 2 + columns * origin.pixelColumns : endX;
+		const startY = origin ? origin.row * 4 + rows * origin.pixelColumns : endY;
 		return {
 			centerX: startX + (endX - startX) * progress,
 			centerY: startY + (endY - startY) * progress,
@@ -1712,8 +1715,8 @@ export class EasterEgg3dAnimation implements Component {
 		const height = Math.max(1, this.tui.terminal.rows);
 		const { columns, rows, origin } = this.model;
 		// The dust spreads out from where the model starts.
-		const centerX = origin ? origin.column + columns / 2 : width / 2;
-		const centerY = origin ? origin.row + rows / 4 : height / 2;
+		const centerX = origin ? origin.column + (columns * origin.pixelColumns) / 2 : width / 2;
+		const centerY = origin ? origin.row + (rows * origin.pixelColumns) / 4 : height / 2;
 		const farthest = Math.hypot(Math.max(centerX, width - centerX), Math.max(centerY, height - centerY) * 2);
 		for (let row = 0; row < cells.length; row++) {
 			const line = cells[row]!;
@@ -1732,12 +1735,12 @@ export class EasterEgg3dAnimation implements Component {
 				cell.ink = glyphInk(owner.text, seed);
 			}
 		}
-		// The 3D model replaces its half-block rendering on screen.
+		// The 3D model replaces its flat rendering on screen.
 		if (origin) {
-			for (let row = origin.row; row < origin.row + Math.ceil(rows / 2); row++) {
+			for (let row = origin.row; row < origin.row + Math.ceil((rows * origin.pixelColumns) / 2); row++) {
 				const line = cells[row];
 				if (!line) continue;
-				for (let column = origin.column; column < origin.column + columns; column++) {
+				for (let column = origin.column; column < origin.column + columns * origin.pixelColumns; column++) {
 					const cell = line[column];
 					if (cell) {
 						cell.text = " ";

@@ -1221,6 +1221,7 @@ export class InteractiveMode {
 				() => `${withVersion(compactInstructions())}\n${compactOnboarding()}\n\n${onboarding()}`,
 				() => `${withVersion(expandedInstructions())}\n\n${onboarding()}`,
 				this.getStartupExpansionState(),
+				() => this.settingsManager.getShowImages(),
 			);
 			header.onLogoClick = (origin) => playLogo3d(this.renderer, origin);
 			this.builtInHeader = header;

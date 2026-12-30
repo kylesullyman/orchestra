@@ -1,7 +1,22 @@
 import { stripVTControlCharacters } from "node:util";
-import { type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { LOGO, type Logo, logoLines, SMALL_LOGO } from "../src/modes/interactive/components/orchestra-logo.ts";
+import { inflateSync } from "node:zlib";
+import {
+	type ImageProtocol,
+	resetCapabilitiesCache,
+	setCapabilities,
+	setCellDimensions,
+	type TuiMouseEvent,
+	visibleWidth,
+} from "@earendil-works/pi-tui";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	LOGO,
+	LOGO_COLORS,
+	type Logo,
+	logoLines,
+	SMALL_LOGO,
+} from "../src/modes/interactive/components/orchestra-logo.ts";
+import { logoImage } from "../src/modes/interactive/components/orchestra-logo-image.ts";
 import { titleLines } from "../src/modes/interactive/components/orchestra-title.ts";
 import { StartupHeader } from "../src/modes/interactive/components/startup-header.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
@@ -21,11 +36,32 @@ function stubMacTerminal(program: string): void {
 	vi.stubEnv("TERM_PROGRAM", program);
 }
 
+/** Images are off by default, so that the tests do not depend on the terminal they run in. */
+function stubImages(images: ImageProtocol): void {
+	setCapabilities({ images, trueColor: true, hyperlinks: true });
+}
+
+/** The color of a pixel in an RGBA PNG written without line filters, as [red, green, blue, alpha]. */
+function pngPixel(png: Buffer, x: number, y: number): number[] {
+	const width = png.readUInt32BE(16);
+	const dataLength = png.readUInt32BE(33);
+	const pixels = inflateSync(png.subarray(41, 41 + dataLength));
+	const start = y * (1 + width * 4) + 1 + x * 4;
+	return [...pixels.subarray(start, start + 4)];
+}
+
 beforeAll(() => {
 	initTheme("dark");
 });
 
+beforeEach(() => {
+	stubImages(null);
+	for (const name of ["TERM_PROGRAM", "LC_TERMINAL", "ITERM_SESSION_ID"]) vi.stubEnv(name, "");
+});
+
 afterEach(() => {
+	resetCapabilitiesCache();
+	setCellDimensions({ widthPx: 9, heightPx: 18 });
 	Object.defineProperty(process, "platform", platform);
 });
 
@@ -73,6 +109,33 @@ describe("logoLines", () => {
 	});
 });
 
+describe("logoImage", () => {
+	const imageIds = [1, 2, 3, 4, 5, 6, 7];
+
+	it("draws every pixel of the logo, in one strip per line", () => {
+		stubImages("kitty");
+		// Narrow cells, as in iTerm2: 22 columns of 14 pixels for 28 columns, 11 pixels each.
+		setCellDimensions({ widthPx: 14, heightPx: 36 });
+		const image = logoImage(imageIds)!;
+		expect(image.strips).toHaveLength(7);
+		const pngs = image.strips.map((strip) => Buffer.from(/;([^;]*)\x1b\\$/.exec(strip)![1]!, "base64"));
+		LOGO.rows.forEach((row, y) => {
+			[...row].forEach((letter, x) => {
+				// 7 lines of 36 pixels for 18 rows: 14 pixels each. Look at the middle of each square.
+				const imageY = y * 14 + 7;
+				const pixel = pngPixel(pngs[Math.floor(imageY / 36)]!, x * 11 + 5, imageY % 36);
+				expect(pixel).toEqual(letter === "." ? [0, 0, 0, 0] : [...LOGO_COLORS[letter]!, 255]);
+			});
+		});
+	});
+
+	it("is undefined without image support, and in iTerm2, which would ask for permission", () => {
+		expect(logoImage(imageIds)).toBeUndefined();
+		stubImages("iterm2");
+		expect(logoImage(imageIds)).toBeUndefined();
+	});
+});
+
 describe("titleLines", () => {
 	it("draws the title in large letters where they fit, and types it elsewhere", () => {
 		const large = titleLines(46);
@@ -91,17 +154,19 @@ describe("StartupHeader", () => {
 			() => collapsed,
 			() => expanded,
 			false,
+			() => true,
 		);
 		expect(shows(header.render(80), LOGO)).toBe(true);
 		expect(header.render(80).join("\n")).toContain("v1.2.3");
 		expect(shows(header.render(79), SMALL_LOGO)).toBe(true);
 		expect(stripVTControlCharacters(header.render(30)[0]!).trim()).toBe("orchestra_");
-		expect(stripVTControlCharacters(header.render(30)[1]!).trim()).toBe("v1.2.3");
+		expect(stripVTControlCharacters(header.render(30)[1]!)).toBe(" ");
+		expect(stripVTControlCharacters(header.render(30)[2]!).trim()).toBe("v1.2.3");
 	});
 
 	it.each([
 		["Apple_Terminal", SMALL_LOGO],
-		["iTerm.app", LOGO],
+		["iTerm.app", SMALL_LOGO],
 		["ghostty", LOGO],
 	])("picks the logo for %s on a Mac", (program, logo) => {
 		stubMacTerminal(program);
@@ -109,8 +174,24 @@ describe("StartupHeader", () => {
 			() => collapsed,
 			() => expanded,
 			false,
+			() => true,
 		);
 		expect(shows(header.render(120), logo)).toBe(true);
+	});
+
+	it("shows the small logo in tmux inside iTerm2, but not in a Kitty graphics terminal started from iTerm2", () => {
+		vi.stubEnv("TERM_PROGRAM", "tmux");
+		vi.stubEnv("LC_TERMINAL", "iTerm2");
+		const header = () =>
+			new StartupHeader(
+				() => collapsed,
+				() => expanded,
+				false,
+				() => true,
+			).render(120);
+		expect(shows(header(), SMALL_LOGO)).toBe(true);
+		stubImages("kitty");
+		expect(header()[0]).toContain("\x1b_G");
 	});
 
 	it("never exceeds the terminal width", () => {
@@ -119,6 +200,7 @@ describe("StartupHeader", () => {
 				() => collapsed,
 				() => expanded,
 				isExpanded,
+				() => true,
 			);
 			for (let width = 1; width <= 130; width++) {
 				for (const line of header.render(width)) expect(visibleWidth(line)).toBeLessThanOrEqual(width);
@@ -131,11 +213,12 @@ describe("StartupHeader", () => {
 			() => collapsed,
 			() => expanded,
 			false,
+			() => true,
 		);
 		const lines = header.render(100);
 		expect(header.render(100)).toBe(lines);
 		header.setExpanded(true);
-		expect(header.render(100)).toHaveLength(25);
+		expect(header.render(100)).toHaveLength(26);
 		expect(header.render(100).join("\n")).toContain("hint 21");
 	});
 
@@ -144,6 +227,7 @@ describe("StartupHeader", () => {
 			() => collapsed,
 			() => expanded,
 			false,
+			() => true,
 		);
 		const origins: unknown[] = [];
 		header.onLogoClick = (origin) => origins.push(origin);
@@ -154,6 +238,31 @@ describe("StartupHeader", () => {
 		expect(header.handleMouse(click(1, 9))).toBeUndefined();
 		header.render(60);
 		expect(header.handleMouse(click(5, 3))).toEqual({ handled: true });
-		expect(origins).toEqual([{ column: 11, row: 5 }, undefined]);
+		expect(origins).toEqual([{ column: 11, row: 5, pixelColumns: 1 }, undefined]);
+	});
+
+	it("shows the full logo as a smaller image with Kitty graphics", () => {
+		stubImages("kitty");
+		let showImages = true;
+		const header = new StartupHeader(
+			() => collapsed,
+			() => expanded,
+			false,
+			() => showImages,
+		);
+		const lines = header.render(80);
+		expect(lines.map((line) => line.includes("\x1b[2G\x1b_G"))).toEqual(lines.map((_, row) => row < 7));
+		expect(header.render(80)).toBe(lines);
+		for (const line of lines) expect(visibleWidth(line)).toBeLessThanOrEqual(80);
+
+		const origins: unknown[] = [];
+		header.onLogoClick = (origin) => origins.push(origin);
+		expect(header.handleMouse(click(22, 6))).toEqual({ handled: true });
+		expect(header.handleMouse(click(23, 0))).toBeUndefined();
+		expect(header.handleMouse(click(1, 7))).toBeUndefined();
+		expect(origins).toEqual([{ column: 11, row: 5, pixelColumns: 7 / 9 }]);
+
+		showImages = false;
+		expect(shows(header.render(80), LOGO)).toBe(true);
 	});
 });

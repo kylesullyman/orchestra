@@ -18,6 +18,7 @@ import {
 	getMaxKittyImageRows,
 	isImageLine,
 	setCellDimensions,
+	splitTrailingImage,
 	stripImageSequences,
 } from "./terminal-image.ts";
 import {
@@ -730,7 +731,11 @@ export function compositeTuiLine(
 	overlayWidth: number,
 	totalWidth: number,
 ): string {
-	if (isImageLine(baseLine)) return baseLine;
+	if (isImageLine(baseLine)) {
+		const trailing = splitTrailingImage(baseLine);
+		if (!trailing) return baseLine;
+		return compositeTuiLine(trailing.text, overlayLine, startCol, overlayWidth, totalWidth) + trailing.image;
+	}
 
 	const afterStart = startCol + overlayWidth;
 	const base = extractSegments(baseLine, startCol, afterStart, totalWidth - afterStart, true);

@@ -8,10 +8,12 @@ import {
 	registerKittyImageMetadata,
 	resetCapabilitiesCache,
 	setCapabilities,
+	stripImageSequences,
 } from "../src/terminal-image.ts";
-import type { Component, OverlayOptions } from "../src/tui.ts";
+import { type Component, compositeTuiLine, type OverlayOptions } from "../src/tui.ts";
 import { TuiAltScreen } from "../src/tui-alt-screen.ts";
 import { TuiMainScreen } from "../src/tui-main-screen.ts";
+import { stripTerminalSequences } from "../src/utils.ts";
 import { VirtualTerminal } from "./virtual-terminal.ts";
 
 class RecordingTerminal extends VirtualTerminal {
@@ -31,6 +33,21 @@ function staticComponent(lines: string[]): Component {
 
 // Regression tests for #11584: overlays left a hole where they intersected a terminal image.
 describe("overlays over terminal images", () => {
+	it("draws an overlay on the text of a line that ends with an image, and drops the image only under the overlay", () => {
+		for (const image of [
+			encodeKitty("AAAA", { columns: 4, rows: 1 }),
+			encodeITerm2("AAAA", { width: 4, height: 1 }),
+		]) {
+			const line = `      text\x1b[2G${image}`;
+			const extent = getImageLineExtent(line);
+			assert.deepStrictEqual(extent, { firstRow: 0, lastRow: 0, startCol: 1, endCol: 5 });
+			const composited = compositeTuiLine(line, "OVER", 8, 4, 20);
+			assert.ok(composited.endsWith(`\x1b[2G${image}`));
+			assert.strictEqual(stripTerminalSequences(stripImageSequences(composited)).trimEnd(), "      teOVER");
+			assert.strictEqual(stripImageSequences(line), "      text");
+		}
+	});
+
 	it("deletes a Kitty image under an overlay and redraws it after the overlay closes", async () => {
 		setCapabilities({ images: "kitty", trueColor: true, hyperlinks: true });
 		const terminal = new RecordingTerminal(20, 6);

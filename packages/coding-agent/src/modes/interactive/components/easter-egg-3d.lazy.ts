@@ -1,5 +1,6 @@
 import { type TUI, TuiAltScreen } from "@earendil-works/pi-tui";
 import type { EasterEgg3d } from "./easter-egg-3d.ts";
+import type { LogoOrigin } from "./startup-header.ts";
 
 /**
  * Plays a 3D easter egg (see easter-egg-3d.ts), which loads on first use. Only fullscreen mode can show it, because
@@ -16,8 +17,8 @@ function playEasterEgg3d(tui: TUI, egg: EasterEgg3d): boolean {
 	return true;
 }
 
-/** Plays the 3D logo. It lifts off the header's full logo, whose top-left cell is `origin`, or grows out of the center. */
-export function playLogo3d(tui: TUI, origin: { column: number; row: number } | undefined): void {
+/** Plays the 3D logo. It lifts off the header's full logo at `origin`, or grows out of the center. */
+export function playLogo3d(tui: TUI, origin: LogoOrigin | undefined): void {
 	playEasterEgg3d(tui, { kind: "logo", origin });
 }
 
