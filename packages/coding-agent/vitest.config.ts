@@ -18,7 +18,7 @@ export const shared = mergeConfig(
 			environment: "node",
 			testTimeout: 30000,
 			// Tests run offline by default; opt in with allowNetwork() from test/test-network-env.ts.
-			env: { PI_OFFLINE: "1" },
+			env: { PI_OFFLINE: "1", ORCHESTRA_TEST_UPSTREAM_NAMES: "1" },
 			unstubEnvs: true,
 			unstubGlobals: true,
 			restoreMocks: true,
