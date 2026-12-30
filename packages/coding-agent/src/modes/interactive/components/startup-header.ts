@@ -7,7 +7,7 @@ import {
 	type TuiMouseEventResult,
 	truncateToWidth,
 } from "@earendil-works/pi-tui";
-import { LOGO, type Logo, logoDrawing, logoLines, SMALL_LOGO } from "./orchestra-logo.ts";
+import { LOGO, type Logo, logoDrawing, logoLines, MEDIUM_LOGO, SMALL_LOGO } from "./orchestra-logo.ts";
 import { LOGO_IMAGE_COLUMNS, LOGO_IMAGE_ROWS, type LogoImage, logoImage } from "./orchestra-logo-image.ts";
 import { titleLines } from "./orchestra-title.ts";
 import { ThemedText } from "./themed-text.ts";
@@ -23,24 +23,19 @@ export interface LogoOrigin {
 const PADDING = 1;
 /** Columns between the logo and the text. */
 const GAP = 2;
-/** Each logo with the narrowest text it may leave beside it. The first one that fits shows; 80 columns fit the full one. */
-const LOGO_CHOICES: ReadonlyArray<{ logo: Logo; minTextWidth: number }> = [
-	{ logo: LOGO, minTextWidth: 48 },
-	{ logo: SMALL_LOGO, minTextWidth: 20 },
-];
-/**
- * For Apple Terminal, which misplaces half blocks and can only show the full logo simplified, and for iTerm2, which asks
- * for permission before it shows the full logo as an image.
- */
-const SMALL_LOGO_CHOICES = LOGO_CHOICES.filter(({ logo }) => logo === SMALL_LOGO);
+/** The narrowest text the image or the medium logo may leave beside it. */
+const MIN_TEXT_WIDTH = 48;
+/** The narrowest text the small logo may leave beside it. */
+const MIN_TEXT_WIDTH_SMALL = 20;
 
 /**
  * The built-in startup header: the logo with the title, version and key hints beside it. Title and text shorter than
- * the logo are centered on it. Terminals too narrow for a logo show the title and text alone. The full logo is an image,
- * which is smaller, where the terminal has Kitty graphics and the settings allow images.
+ * the logo are centered on it. Terminals too narrow for a logo show the title and text alone. The full logo shows only
+ * as an image, where the terminal has Kitty graphics and the settings allow images; elsewhere the medium one takes its
+ * place.
  */
 export class StartupHeader implements Component {
-	/** Called on a click on the logo. `origin` is the full logo's place on screen. */
+	/** Called on a click on the logo. `origin` is the full logo's place on screen, undefined for the others. */
 	onLogoClick: ((origin: LogoOrigin | undefined) => void) | undefined;
 	private readonly text: ThemedText;
 	private readonly getShowImages: () => boolean;
@@ -80,13 +75,12 @@ export class StartupHeader implements Component {
 		}
 
 		const image = showImages ? logoImage(this.imageIds) : undefined;
-		const choices = isAppleTerminalSession() || isITerm2Session() ? SMALL_LOGO_CHOICES : LOGO_CHOICES;
-		const choice = choices.find(({ logo, minTextWidth }) => {
-			const columns = logo === LOGO && image ? LOGO_IMAGE_COLUMNS : logo.rows[0]!.length;
-			return width - columns - GAP - PADDING * 2 >= minTextWidth;
-		});
-		this.logo = choice?.logo;
-		this.image = this.logo === LOGO ? image : undefined;
+		const fits = (columns: number, minTextWidth: number) => width - columns - GAP - PADDING * 2 >= minTextWidth;
+		this.image = image && fits(LOGO_IMAGE_COLUMNS, MIN_TEXT_WIDTH) ? image : undefined;
+		if (this.image) this.logo = LOGO;
+		else if (!image && !needsSmallLogo() && fits(MEDIUM_LOGO.rows[0]!.length, MIN_TEXT_WIDTH))
+			this.logo = MEDIUM_LOGO;
+		else this.logo = fits(SMALL_LOGO.rows[0]!.length, MIN_TEXT_WIDTH_SMALL) ? SMALL_LOGO : undefined;
 
 		const availableWidth = this.textWidth(width);
 		const textLines = this.text.render(availableWidth);
@@ -116,11 +110,12 @@ export class StartupHeader implements Component {
 		const column = event.x - PADDING;
 		const rows = this.image?.strips.length ?? logoDrawing(this.logo).rows.length / 2;
 		if (column < 0 || column >= this.logoColumns() || event.y >= rows) return undefined;
-		const pixelColumns = this.image?.pixelColumns ?? 1;
 		this.onLogoClick(
-			this.logo === LOGO
-				? { column: event.screenX - column, row: event.screenY - event.y, pixelColumns }
-				: undefined,
+			this.image && {
+				column: event.screenX - column,
+				row: event.screenY - event.y,
+				pixelColumns: this.image.pixelColumns,
+			},
 		);
 		return { handled: true };
 	}
@@ -135,6 +130,14 @@ export class StartupHeader implements Component {
 	private textWidth(width: number): number {
 		return Math.max(1, width - PADDING * 2 - (this.logo ? this.logoColumns() + GAP : 0));
 	}
+}
+
+/**
+ * Whether only the small logo suits the terminal: Apple Terminal misplaces the half blocks that the medium one needs, and
+ * iTerm2 asks for permission before it shows an image.
+ */
+function needsSmallLogo(): boolean {
+	return isAppleTerminalSession() || isITerm2Session();
 }
 
 /** Whether the terminal is iTerm2, also inside tmux, which passes these variables on. */

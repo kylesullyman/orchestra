@@ -14,6 +14,7 @@ import {
 	LOGO_COLORS,
 	type Logo,
 	logoLines,
+	MEDIUM_LOGO,
 	SMALL_LOGO,
 } from "../src/modes/interactive/components/orchestra-logo.ts";
 import { logoImage } from "../src/modes/interactive/components/orchestra-logo-image.ts";
@@ -56,6 +57,7 @@ beforeAll(() => {
 
 beforeEach(() => {
 	stubImages(null);
+	vi.stubEnv("WT_SESSION", undefined);
 	for (const name of ["TERM_PROGRAM", "LC_TERMINAL", "ITERM_SESSION_ID"]) vi.stubEnv(name, "");
 });
 
@@ -68,6 +70,7 @@ afterEach(() => {
 describe("logoLines", () => {
 	it.each([
 		["full", LOGO],
+		["medium", MEDIUM_LOGO],
 		["small", SMALL_LOGO],
 	])("draws the %s logo with two pixel rows per line, all equally wide", (_, logo) => {
 		const width = logo.rows[0]!.length;
@@ -77,29 +80,46 @@ describe("logoLines", () => {
 		expect(lines.map((line) => visibleWidth(line))).toEqual(lines.map(() => width));
 	});
 
-	describe("in Apple Terminal, which misplaces half blocks", () => {
+	describe.each([
+		["Apple Terminal", () => stubMacTerminal("Apple_Terminal"), "appleTerminal"],
+		["Windows Terminal", () => vi.stubEnv("WT_SESSION", "1"), "windowsTerminal"],
+	] as const)("in %s, which distorts some half blocks", (_, stubTerminal, version) => {
 		it.each([
 			["full", LOGO],
 			["small", SMALL_LOGO],
-		])("draws the %s logo as wide as elsewhere, with half blocks only for the slot and the buttons", (_, logo) => {
+		])("draws its own version of the %s logo, as wide as elsewhere", (_, logo) => {
 			const usual = logoLines(logo);
-			stubMacTerminal("Apple_Terminal");
+			stubTerminal();
 			const lines = logoLines(logo);
 			expect(lines).not.toEqual(usual);
+			expect(lines).toHaveLength(logo[version]!.rows.length / 2);
 			for (const line of lines) expect(visibleWidth(line)).toBe(visibleWidth(usual[0]!));
-
-			const { rows } = logo.appleTerminal;
-			for (let y = 0; y < rows.length; y += 2) {
-				for (let x = 0; x < rows[y]!.length; x++) {
-					const pair = rows[y]![x]! + rows[y + 1]![x]!;
-					if (pair[0] !== pair[1]) expect(["WK", "KW"]).toContain(pair);
-				}
-			}
 		});
 	});
 
+	it.each([
+		["full logo for Apple Terminal", LOGO.appleTerminal!, ["WK", "KW"]],
+		["small logo for Apple Terminal", SMALL_LOGO.appleTerminal!, ["WK", "KW"]],
+		["full logo for Windows Terminal", LOGO.windowsTerminal!, ["WK", "KW", "WB", "BW"]],
+		["medium logo", MEDIUM_LOGO, ["WK", "KW", "WB", "BW"]],
+		["small logo for Windows Terminal", SMALL_LOGO.windowsTerminal!, ["WK", "KW", "WB", "BW"]],
+	])("combines only colors in a cell that the terminal draws right: %s", (_, { rows }, allowed) => {
+		for (let y = 0; y < rows.length; y += 2) {
+			for (let x = 0; x < rows[y]!.length; x++) {
+				const pair = rows[y]![x]! + rows[y + 1]![x]!;
+				if (pair[0] !== pair[1]) expect(allowed).toContain(pair);
+			}
+		}
+	});
+
 	it("types faces in the exact middle of their screens", () => {
-		for (const { rows, text } of [LOGO.appleTerminal, SMALL_LOGO, SMALL_LOGO.appleTerminal]) {
+		for (const { rows, text } of [
+			LOGO.appleTerminal!,
+			MEDIUM_LOGO,
+			SMALL_LOGO,
+			SMALL_LOGO.appleTerminal!,
+			SMALL_LOGO.windowsTerminal!,
+		]) {
 			const screenRows = rows.flatMap((row, y) => (row.includes("B") ? [y] : []));
 			const middle = rows[text!.line * 2]!;
 			expect(text!.line * 2 + 0.5).toBe((screenRows[0]! + screenRows.at(-1)!) / 2);
@@ -149,16 +169,16 @@ describe("StartupHeader", () => {
 	const shows = (lines: readonly string[], logo: Logo) =>
 		logoLines(logo).every((line, row) => lines[row]?.startsWith(` ${line}`));
 
-	it("shows the full logo from 80 columns, the small one in narrower terminals, and none in tiny ones", () => {
+	it("shows the medium logo from 73 columns, the small one in narrower terminals, and none in tiny ones", () => {
 		const header = new StartupHeader(
 			() => collapsed,
 			() => expanded,
 			false,
 			() => true,
 		);
-		expect(shows(header.render(80), LOGO)).toBe(true);
+		expect(shows(header.render(73), MEDIUM_LOGO)).toBe(true);
 		expect(header.render(80).join("\n")).toContain("v1.2.3");
-		expect(shows(header.render(79), SMALL_LOGO)).toBe(true);
+		expect(shows(header.render(72), SMALL_LOGO)).toBe(true);
 		expect(stripVTControlCharacters(header.render(30)[0]!).trim()).toBe("orchestra_");
 		expect(stripVTControlCharacters(header.render(30)[1]!)).toBe(" ");
 		expect(stripVTControlCharacters(header.render(30)[2]!).trim()).toBe("v1.2.3");
@@ -167,7 +187,7 @@ describe("StartupHeader", () => {
 	it.each([
 		["Apple_Terminal", SMALL_LOGO],
 		["iTerm.app", SMALL_LOGO],
-		["ghostty", LOGO],
+		["vscode", MEDIUM_LOGO],
 	])("picks the logo for %s on a Mac", (program, logo) => {
 		stubMacTerminal(program);
 		const header = new StartupHeader(
@@ -222,7 +242,7 @@ describe("StartupHeader", () => {
 		expect(header.render(100).join("\n")).toContain("hint 21");
 	});
 
-	it("reports clicks on the logo, with the full logo's place on screen", () => {
+	it("reports clicks on the logo only", () => {
 		const header = new StartupHeader(
 			() => collapsed,
 			() => expanded,
@@ -232,16 +252,16 @@ describe("StartupHeader", () => {
 		const origins: unknown[] = [];
 		header.onLogoClick = (origin) => origins.push(origin);
 		header.render(80);
-		expect(header.handleMouse(click(28, 8))).toEqual({ handled: true });
+		expect(header.handleMouse(click(21, 5))).toEqual({ handled: true });
 		expect(header.handleMouse(click(0, 0))).toBeUndefined();
-		expect(header.handleMouse(click(29, 0))).toBeUndefined();
-		expect(header.handleMouse(click(1, 9))).toBeUndefined();
+		expect(header.handleMouse(click(22, 0))).toBeUndefined();
+		expect(header.handleMouse(click(1, 6))).toBeUndefined();
 		header.render(60);
 		expect(header.handleMouse(click(5, 3))).toEqual({ handled: true });
-		expect(origins).toEqual([{ column: 11, row: 5, pixelColumns: 1 }, undefined]);
+		expect(origins).toEqual([undefined, undefined]);
 	});
 
-	it("shows the full logo as a smaller image with Kitty graphics", () => {
+	it("shows the full logo as an image with Kitty graphics, and reports its place on screen on a click", () => {
 		stubImages("kitty");
 		let showImages = true;
 		const header = new StartupHeader(
@@ -262,7 +282,8 @@ describe("StartupHeader", () => {
 		expect(header.handleMouse(click(1, 7))).toBeUndefined();
 		expect(origins).toEqual([{ column: 11, row: 5, pixelColumns: 7 / 9 }]);
 
+		expect(shows(header.render(60), SMALL_LOGO)).toBe(true);
 		showImages = false;
-		expect(shows(header.render(80), LOGO)).toBe(true);
+		expect(shows(header.render(80), MEDIUM_LOGO)).toBe(true);
 	});
 });

@@ -4,9 +4,9 @@
 
 ### Changed
 
-- Changed the startup header, first-time setup and the header's click animation to show the Orchestra computer instead of the pi logo, also in Apple Terminal. The startup header shows a small version of it in Apple Terminal, iTerm2 and narrow terminals.
+- Changed the startup header, first-time setup and the header's click animation to show the Orchestra computer instead of the pi logo, also in Apple Terminal. The startup header shows a small version of it in Apple Terminal, iTerm2 and narrow terminals, and a medium one elsewhere.
 - Changed the startup header to show the title `orchestra_` above the version, in large letters where they fit
-- Changed the startup header to show the full Orchestra computer as a smaller image in terminals with Kitty graphics (such as Ghostty and Kitty), unless `terminal.showImages` is off
+- Changed the startup header to show the full Orchestra computer as a scaled-down image in terminals with Kitty graphics (such as Ghostty and Kitty), unless `terminal.showImages` is off
 
 ## [1.12.0] - 2026-12-25
 
