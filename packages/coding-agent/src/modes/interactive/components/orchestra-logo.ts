@@ -35,7 +35,7 @@ export const LOGO_COLORS: Readonly<Record<string, readonly [number, number, numb
 	B: [22, 22, 245],
 };
 
-/** The full logo, for first-time setup and the 3D animation. In Apple Terminal its face is typed, in the largest letters that fit a line. */
+/** The full logo. In Apple Terminal its face is typed, in the largest letters that fit a line. */
 export const LOGO: Logo = {
 	rows: [
 		".....sgWWWWWWWWWWWWWWWWWWWg.",
@@ -82,7 +82,7 @@ export const LOGO: Logo = {
 	},
 };
 
-/** The logo for the startup header and narrow terminals. Its face is typed, as it is too small to draw in pixels. */
+/** The logo for narrow terminals and for Apple Terminal's startup header. Its face is typed, as it is too small to draw in pixels. */
 export const SMALL_LOGO: Logo = {
 	rows: [
 		"..WWWWWWWWW",

@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { LOGO, logoLines, SMALL_LOGO } from "../src/modes/interactive/components/orchestra-logo.ts";
+import { LOGO, type Logo, logoLines, SMALL_LOGO } from "../src/modes/interactive/components/orchestra-logo.ts";
 import { StartupHeader } from "../src/modes/interactive/components/startup-header.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
@@ -13,8 +13,19 @@ function click(x: number, y: number): TuiMouseEvent {
 	return { type: "click", button: "left", x, y, screenX: x + 10, screenY: y + 5, width: 80, height: 9, ...modifiers };
 }
 
+const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+
+function stubMacTerminal(program: string): void {
+	Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
+	vi.stubEnv("TERM_PROGRAM", program);
+}
+
 beforeAll(() => {
 	initTheme("dark");
+});
+
+afterEach(() => {
+	Object.defineProperty(process, "platform", platform);
 });
 
 describe("logoLines", () => {
@@ -30,18 +41,12 @@ describe("logoLines", () => {
 	});
 
 	describe("in Apple Terminal, which misplaces half blocks", () => {
-		const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
-		afterEach(() => {
-			Object.defineProperty(process, "platform", platform);
-		});
-
 		it.each([
 			["full", LOGO],
 			["small", SMALL_LOGO],
 		])("draws the %s logo as wide as elsewhere, with half blocks only for the slot and the buttons", (_, logo) => {
 			const usual = logoLines(logo);
-			Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
-			vi.stubEnv("TERM_PROGRAM", "Apple_Terminal");
+			stubMacTerminal("Apple_Terminal");
 			const lines = logoLines(logo);
 			expect(lines).not.toEqual(usual);
 			for (const line of lines) expect(visibleWidth(line)).toBe(visibleWidth(usual[0]!));
@@ -68,21 +73,34 @@ describe("logoLines", () => {
 });
 
 describe("StartupHeader", () => {
-	const showsLogo = (lines: readonly string[]) =>
-		logoLines(SMALL_LOGO).every((line, row) => lines[row]?.startsWith(` ${line}`));
+	const shows = (lines: readonly string[], logo: Logo) =>
+		logoLines(logo).every((line, row) => lines[row]?.startsWith(` ${line}`));
 
-	it("shows the small logo in wide and narrow terminals, and no logo in tiny ones", () => {
+	it("shows the full logo from 80 columns, the small one in narrower terminals, and none in tiny ones", () => {
 		const header = new StartupHeader(
 			() => collapsed,
 			() => expanded,
 			false,
 		);
-		for (const width of [200, 80, 35]) {
-			const lines = header.render(width);
-			expect(showsLogo(lines)).toBe(true);
-			expect(lines.join("\n")).toContain("v1.2.3");
-		}
-		expect(stripVTControlCharacters(header.render(34)[0]!).trim()).toBe("v1.2.3");
+		expect(shows(header.render(80), LOGO)).toBe(true);
+		expect(header.render(80)).toHaveLength(LOGO.rows.length / 2);
+		expect(header.render(80).join("\n")).toContain("v1.2.3");
+		expect(shows(header.render(79), SMALL_LOGO)).toBe(true);
+		expect(stripVTControlCharacters(header.render(30)[0]!).trim()).toBe("v1.2.3");
+	});
+
+	it.each([
+		["Apple_Terminal", SMALL_LOGO],
+		["iTerm.app", LOGO],
+		["ghostty", LOGO],
+	])("picks the logo for %s on a Mac", (program, logo) => {
+		stubMacTerminal(program);
+		const header = new StartupHeader(
+			() => collapsed,
+			() => expanded,
+			false,
+		);
+		expect(shows(header.render(120), logo)).toBe(true);
 	});
 
 	it("never exceeds the terminal width", () => {
@@ -111,26 +129,21 @@ describe("StartupHeader", () => {
 		expect(header.render(100).join("\n")).toContain("hint 21");
 	});
 
-	it("reports clicks on the logo only", () => {
+	it("reports clicks on the logo, with the full logo's place on screen", () => {
 		const header = new StartupHeader(
 			() => collapsed,
 			() => expanded,
 			false,
 		);
-		const onLogoClick = vi.fn();
-		header.onLogoClick = onLogoClick;
+		const origins: unknown[] = [];
+		header.onLogoClick = (origin) => origins.push(origin);
 		header.render(80);
-		for (const [x, y] of [
-			[0, 0],
-			[12, 0],
-			[1, 4],
-		] as const) {
-			expect(header.handleMouse(click(x, y))).toBeUndefined();
-		}
-		expect(onLogoClick).not.toHaveBeenCalled();
-		expect(header.handleMouse(click(11, 3))).toEqual({ handled: true });
-		expect(onLogoClick).toHaveBeenCalledTimes(1);
-		header.render(30);
-		expect(header.handleMouse(click(5, 1))).toBeUndefined();
+		expect(header.handleMouse(click(28, 8))).toEqual({ handled: true });
+		expect(header.handleMouse(click(0, 0))).toBeUndefined();
+		expect(header.handleMouse(click(29, 0))).toBeUndefined();
+		expect(header.handleMouse(click(1, 9))).toBeUndefined();
+		header.render(60);
+		expect(header.handleMouse(click(5, 3))).toEqual({ handled: true });
+		expect(origins).toEqual([{ column: 11, row: 5 }, undefined]);
 	});
 });

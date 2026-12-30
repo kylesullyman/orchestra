@@ -1219,7 +1219,7 @@ export class InteractiveMode {
 				() => `${withVersion(expandedInstructions())}\n\n${onboarding()}`,
 				this.getStartupExpansionState(),
 			);
-			header.onLogoClick = () => playLogo3d(this.renderer, undefined);
+			header.onLogoClick = (origin) => playLogo3d(this.renderer, origin);
 			this.builtInHeader = header;
 
 			// Setup UI layout

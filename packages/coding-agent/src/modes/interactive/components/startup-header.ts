@@ -1,25 +1,34 @@
-import type { Component, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
-import { logoDrawing, logoLines, SMALL_LOGO } from "./orchestra-logo.ts";
+import {
+	type Component,
+	isAppleTerminalSession,
+	type TuiMouseEvent,
+	type TuiMouseEventResult,
+} from "@earendil-works/pi-tui";
+import { LOGO, type Logo, logoDrawing, logoLines, SMALL_LOGO } from "./orchestra-logo.ts";
 import { ThemedText } from "./themed-text.ts";
 
 /** Columns kept free at both edges of the header. */
 const PADDING = 1;
 /** Columns between the logo and the text. */
 const GAP = 2;
-const LOGO_WIDTH = SMALL_LOGO.rows[0]!.length;
-/** The narrowest text the logo may leave beside it. Narrower terminals show the text alone. */
-const MIN_TEXT_WIDTH = 20;
+/** Each logo with the narrowest text it may leave beside it. The first one that fits shows; 80 columns fit the full one. */
+const LOGO_CHOICES: ReadonlyArray<{ logo: Logo; minTextWidth: number }> = [
+	{ logo: LOGO, minTextWidth: 48 },
+	{ logo: SMALL_LOGO, minTextWidth: 20 },
+];
+/** Apple Terminal misplaces half blocks and can only show the full logo simplified, so it gets the small one. */
+const APPLE_TERMINAL_CHOICES = LOGO_CHOICES.filter(({ logo }) => logo === SMALL_LOGO);
 
 /**
- * The built-in startup header: the small logo with the version and key hints beside it. Text shorter than the logo is
+ * The built-in startup header: the logo with the version and key hints beside it. Text shorter than the logo is
  * centered on it. Terminals too narrow for a logo show the text alone.
  */
 export class StartupHeader implements Component {
-	/** Called on a click on the logo. */
-	onLogoClick: (() => void) | undefined;
+	/** Called on a click on the logo. `origin` is the screen cell of the full logo's top-left corner. */
+	onLogoClick: ((origin: { column: number; row: number } | undefined) => void) | undefined;
 	private readonly text: ThemedText;
 	private expanded: boolean;
-	private showsLogo = false;
+	private logo: Logo | undefined;
 	private cache: { width: number; textLines: readonly string[]; lines: string[] } | undefined;
 
 	constructor(getCollapsedText: () => string, getExpandedText: () => string, expanded: boolean) {
@@ -38,15 +47,16 @@ export class StartupHeader implements Component {
 	}
 
 	render(width: number): readonly string[] {
-		const besideLogo = width - LOGO_WIDTH - GAP - PADDING * 2;
-		this.showsLogo = besideLogo >= MIN_TEXT_WIDTH;
-		const textLines = this.text.render(this.showsLogo ? besideLogo : Math.max(1, width - PADDING * 2));
+		const textWidth = (logo: Logo) => width - logo.rows[0]!.length - GAP - PADDING * 2;
+		const choices = isAppleTerminalSession() ? APPLE_TERMINAL_CHOICES : LOGO_CHOICES;
+		this.logo = choices.find(({ logo, minTextWidth }) => textWidth(logo) >= minTextWidth)?.logo;
+		const textLines = this.text.render(this.logo ? textWidth(this.logo) : Math.max(1, width - PADDING * 2));
 		if (this.cache?.width === width && this.cache.textLines === textLines) return this.cache.lines;
 
 		const padding = " ".repeat(width > PADDING * 2 ? PADDING : 0);
-		const art = this.showsLogo ? logoLines(SMALL_LOGO) : [];
-		const blank = " ".repeat(this.showsLogo ? LOGO_WIDTH : 0);
-		const gap = " ".repeat(this.showsLogo ? GAP : 0);
+		const art = this.logo ? logoLines(this.logo) : [];
+		const blank = " ".repeat(this.logo ? this.logo.rows[0]!.length : 0);
+		const gap = " ".repeat(this.logo ? GAP : 0);
 		const textTop = Math.max(0, Math.floor((art.length - textLines.length) / 2));
 		const lines = Array.from(
 			{ length: Math.max(art.length, textLines.length) },
@@ -57,10 +67,13 @@ export class StartupHeader implements Component {
 	}
 
 	handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
-		if (event.type !== "click" || !this.showsLogo || !this.onLogoClick) return undefined;
+		if (event.type !== "click" || !this.logo || !this.onLogoClick) return undefined;
 		const column = event.x - PADDING;
-		if (column < 0 || column >= LOGO_WIDTH || event.y >= logoDrawing(SMALL_LOGO).rows.length / 2) return undefined;
-		this.onLogoClick();
+		const { rows } = logoDrawing(this.logo);
+		if (column < 0 || column >= rows[0]!.length || event.y >= rows.length / 2) return undefined;
+		this.onLogoClick(
+			this.logo === LOGO ? { column: event.screenX - column, row: event.screenY - event.y } : undefined,
+		);
 		return { handled: true };
 	}
 }
