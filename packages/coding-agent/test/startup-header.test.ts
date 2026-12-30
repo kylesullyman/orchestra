@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { LOGO, type Logo, logoLines, SMALL_LOGO } from "../src/modes/interactive/components/orchestra-logo.ts";
+import { LOGO, logoLines, SMALL_LOGO } from "../src/modes/interactive/components/orchestra-logo.ts";
 import { StartupHeader } from "../src/modes/interactive/components/startup-header.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
@@ -29,56 +29,60 @@ describe("logoLines", () => {
 		expect(lines.map((line) => visibleWidth(line))).toEqual(lines.map(() => width));
 	});
 
-	describe("in Apple Terminal, which draws the upper half block too low", () => {
+	describe("in Apple Terminal, which misplaces half blocks", () => {
 		const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
 		afterEach(() => {
 			Object.defineProperty(process, "platform", platform);
 		});
 
-		it("draws without the upper half block", () => {
-			expect(logoLines(LOGO).join("")).toContain("▀");
+		it.each([
+			["full", LOGO],
+			["small", SMALL_LOGO],
+		])("draws the %s logo as wide as elsewhere, with half blocks only for the slot and the buttons", (_, logo) => {
+			const usual = logoLines(logo);
 			Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
 			vi.stubEnv("TERM_PROGRAM", "Apple_Terminal");
-			for (const logo of [LOGO, SMALL_LOGO]) {
-				const lines = logoLines(logo);
-				expect(lines.join("")).not.toContain("▀");
-				expect(lines.map((line) => visibleWidth(line))).toEqual(lines.map(() => logo.rows[0]!.length));
+			const lines = logoLines(logo);
+			expect(lines).not.toEqual(usual);
+			for (const line of lines) expect(visibleWidth(line)).toBe(visibleWidth(usual[0]!));
+
+			const { rows } = logo.appleTerminal;
+			for (let y = 0; y < rows.length; y += 2) {
+				for (let x = 0; x < rows[y]!.length; x++) {
+					const pair = rows[y]![x]! + rows[y + 1]![x]!;
+					if (pair[0] !== pair[1]) expect(["WK", "KW"]).toContain(pair);
+				}
 			}
 		});
 	});
 
-	it("draws the upper half block only over the terminal's own background", () => {
-		expect(logoLines(LOGO).join("\n")).not.toMatch(/\x1b\[48;[\d;]*m▀/);
-	});
-
-	it("types the small logo's face", () => {
+	it("types faces in the exact middle of their screens", () => {
+		for (const { rows, text } of [LOGO.appleTerminal, SMALL_LOGO, SMALL_LOGO.appleTerminal]) {
+			const screenRows = rows.flatMap((row, y) => (row.includes("B") ? [y] : []));
+			const middle = rows[text!.line * 2]!;
+			expect(text!.line * 2 + 0.5).toBe((screenRows[0]! + screenRows.at(-1)!) / 2);
+			expect(text!.column + (text!.value.length - 1) / 2).toBe((middle.indexOf("B") + middle.lastIndexOf("B")) / 2);
+		}
 		expect(stripVTControlCharacters(logoLines(SMALL_LOGO)[1]!)).toContain("^ w ^");
 	});
 });
 
 describe("StartupHeader", () => {
-	const shows = (lines: readonly string[], logo: Logo) =>
-		logoLines(logo).every((line, row) => lines[row]?.startsWith(` ${line}`));
+	const showsLogo = (lines: readonly string[]) =>
+		logoLines(SMALL_LOGO).every((line, row) => lines[row]?.startsWith(` ${line}`));
 
-	it("shows the full logo from 80 columns, without growing past it", () => {
-		const lines = new StartupHeader(
-			() => collapsed,
-			() => expanded,
-			false,
-		).render(80);
-		expect(shows(lines, LOGO)).toBe(true);
-		expect(lines).toHaveLength(LOGO.rows.length / 2);
-		expect(lines.join("\n")).toContain("v1.2.3");
-	});
-
-	it("shows the small logo in narrower terminals and no logo in tiny ones", () => {
+	it("shows the small logo in wide and narrow terminals, and no logo in tiny ones", () => {
 		const header = new StartupHeader(
 			() => collapsed,
 			() => expanded,
 			false,
 		);
-		expect(shows(header.render(79), SMALL_LOGO)).toBe(true);
-		expect(stripVTControlCharacters(header.render(30)[0]!).trim()).toBe("v1.2.3");
+		for (const width of [200, 80, 35]) {
+			const lines = header.render(width);
+			expect(showsLogo(lines)).toBe(true);
+			expect(lines.join("\n")).toContain("v1.2.3");
+		}
+		expect(stripVTControlCharacters(header.render(34)[0]!).trim()).toBe("v1.2.3");
 	});
 
 	it("never exceeds the terminal width", () => {
@@ -107,21 +111,26 @@ describe("StartupHeader", () => {
 		expect(header.render(100).join("\n")).toContain("hint 21");
 	});
 
-	it("reports clicks on the logo, with the full logo's place on screen", () => {
+	it("reports clicks on the logo only", () => {
 		const header = new StartupHeader(
 			() => collapsed,
 			() => expanded,
 			false,
 		);
-		const origins: unknown[] = [];
-		header.onLogoClick = (origin) => origins.push(origin);
+		const onLogoClick = vi.fn();
+		header.onLogoClick = onLogoClick;
 		header.render(80);
-		expect(header.handleMouse(click(28, 8))).toEqual({ handled: true });
-		expect(header.handleMouse(click(0, 0))).toBeUndefined();
-		expect(header.handleMouse(click(29, 0))).toBeUndefined();
-		expect(header.handleMouse(click(1, 9))).toBeUndefined();
-		header.render(60);
-		expect(header.handleMouse(click(5, 3))).toEqual({ handled: true });
-		expect(origins).toEqual([{ column: 11, row: 5 }, undefined]);
+		for (const [x, y] of [
+			[0, 0],
+			[12, 0],
+			[1, 4],
+		] as const) {
+			expect(header.handleMouse(click(x, y))).toBeUndefined();
+		}
+		expect(onLogoClick).not.toHaveBeenCalled();
+		expect(header.handleMouse(click(11, 3))).toEqual({ handled: true });
+		expect(onLogoClick).toHaveBeenCalledTimes(1);
+		header.render(30);
+		expect(header.handleMouse(click(5, 1))).toBeUndefined();
 	});
 });

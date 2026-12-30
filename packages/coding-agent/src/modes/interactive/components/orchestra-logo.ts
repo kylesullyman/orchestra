@@ -8,11 +8,20 @@ import {
 import { theme } from "../theme/theme.ts";
 
 /** A pixel drawing of the Orchestra computer. Each terminal cell shows two square pixels, one above the other. */
-export interface Logo {
+export interface Drawing {
 	/** One string per pixel row, one letter of `LOGO_COLORS` per pixel; "." is empty. An even number of rows. */
 	rows: readonly string[];
 	/** Letters typed over the drawing, one per cell, starting at cell `column` of terminal line `line`. */
 	text?: { value: string; column: number; line: number };
+}
+
+/**
+ * A logo, and its equally wide version for Apple Terminal. Apple Terminal fills backgrounds exactly but misplaces
+ * half blocks, which leaves a thin line wherever a color changes halfway down a cell. That version changes colors between
+ * lines instead, apart from the disk slot and the buttons.
+ */
+export interface Logo extends Drawing {
+	appleTerminal: Drawing;
 }
 
 /** The drawing's colors as red, green, blue. They stay fixed across themes and follow the terminal's color mode. */
@@ -26,7 +35,7 @@ export const LOGO_COLORS: Readonly<Record<string, readonly [number, number, numb
 	B: [22, 22, 245],
 };
 
-/** The full logo. */
+/** The full logo, for first-time setup and the 3D animation. In Apple Terminal its face is typed, in the largest letters that fit a line. */
 export const LOGO: Logo = {
 	rows: [
 		".....sgWWWWWWWWWWWWWWWWWWWg.",
@@ -48,9 +57,32 @@ export const LOGO: Logo = {
 		"....dgWWWWWWWWWWWWWWWWWWWWgg",
 		".....ssggggggggggggggggggss.",
 	],
+	appleTerminal: {
+		rows: [
+			".....gWWWWWWWWWWWWWWWWWWWWg.",
+			".....gWWWWWWWWWWWWWWWWWWWWg.",
+			"..ggdWWWWBBBBBBBBBBBBBBBWWWg",
+			"..ggdWWWWBBBBBBBBBBBBBBBWWWg",
+			"ggssdWWWBBBBBBBBBBBBBBBBBWWg",
+			"ggssdWWWBBBBBBBBBBBBBBBBBWWg",
+			"ssssdWWWBBBBBBBBBBBBBBBBBWWg",
+			"ssssdWWWBBBBBBBBBBBBBBBBBWWg",
+			"sssmdWWWBBBBBBBBBBBBBBBBBWWg",
+			"sssmdWWWBBBBBBBBBBBBBBBBBWWg",
+			"sssmdWWWWBBBBBBBBBBBBBBBWWWg",
+			"sssmdWWWWBBBBBBBBBBBBBBBWWWg",
+			"sssmdWWWWWWWWWWWWWWWWWWWWWWg",
+			"sssmdWWWWWWWWWWWWWWWWWWWWWWg",
+			"..dddWWWWKWWKWWWKKKKKKKWWWWg",
+			"..dddWWWWWWWWWWWWWWWWWWWWWWg",
+			".....gWWWWWWWWWWWWWWWWWWWWg.",
+			".....gWWWWWWWWWWWWWWWWWWWWg.",
+		],
+		text: { value: "Λ  W  Λ", column: 13, line: 3 },
+	},
 };
 
-/** The logo for narrow terminals. Its face is typed, as it is too small to draw in pixels. */
+/** The logo for the startup header and narrow terminals. Its face is typed, as it is too small to draw in pixels. */
 export const SMALL_LOGO: Logo = {
 	rows: [
 		"..WWWWWWWWW",
@@ -63,45 +95,63 @@ export const SMALL_LOGO: Logo = {
 		".dWWWWWWWWW",
 	],
 	text: { value: "^ w ^", column: 4, line: 1 },
+	appleTerminal: {
+		rows: [
+			"..WWWWWWWWW",
+			"..WWWWWWWWW",
+			"sdWBBBBBBBW",
+			"sdWBBBBBBBW",
+			"sdWBBBBBBBW",
+			"sdWBBBBBBBW",
+			"mdWBBBBBBBW",
+			"mdWBBBBBBBW",
+			"ddWKKKWKWKW",
+			"ddWWWWWWWWW",
+		],
+		text: { value: "^ w ^", column: 4, line: 2 },
+	},
 };
 
 const RESET = "\x1b[0m";
-const REVERSE = "\x1b[7m";
 
-/**
- * Renders the logo, one string per terminal line, each as wide as the logo.
- *
- * Apple Terminal fills backgrounds exactly but draws "▀" about a seventh of a line too low, so the color below it also
- * shows above it. "▄" is nearly in place there. So a cell of two colors is "▄" on the upper pixel's background.
- */
+/** The version of the logo that this terminal shows. */
+export function logoDrawing(logo: Logo): Drawing {
+	return isAppleTerminalSession() ? logo.appleTerminal : logo;
+}
+
+/** Renders the logo, one string per terminal line, each as wide as the logo. */
 export function logoLines(logo: Logo): string[] {
+	const { rows, text } = logoDrawing(logo);
 	const mode = theme.getColorMode();
 	const color = (pixel: string) => (pixel === "." ? undefined : rgbColor(...LOGO_COLORS[pixel]!));
 	const lines: string[] = [];
-	for (let y = 0; y < logo.rows.length; y += 2) {
-		const typed = logo.text?.line === y / 2 ? logo.text : undefined;
+	for (let y = 0; y < rows.length; y += 2) {
+		const typed = text?.line === y / 2 ? text : undefined;
 		let line = "";
 		let lastStyle = "";
-		for (let x = 0; x < logo.rows[y]!.length; x++) {
-			const top = color(logo.rows[y]![x]!);
-			const bottom = color(logo.rows[y + 1]![x]!);
+		for (let x = 0; x < rows[y]!.length; x++) {
+			const top = color(rows[y]![x]!);
+			const bottom = color(rows[y + 1]![x]!);
 			const letter = typed?.value[x - typed.column] ?? " ";
 			let style = "";
 			let glyph = " ";
 			if (letter !== " " && top) {
 				style = `\x1b[1m${foregroundAnsi(color("W")!, mode)}${backgroundAnsi(top, mode)}`;
 				glyph = letter;
-			} else if (top && logo.rows[y]![x] === logo.rows[y + 1]![x]) {
+			} else if (top && rows[y]![x] === rows[y + 1]![x]) {
 				style = backgroundAnsi(top, mode);
-			} else if (bottom) {
-				style = foregroundAnsi(bottom, mode) + (top ? backgroundAnsi(top, mode) : "");
-				glyph = "▄";
+			} else if (top && bottom) {
+				// In Apple Terminal "▄" leaves a hairline of the upper color below it, and "▀" a strip of the lower color
+				// above it. The hairline does not show where the upper color goes on below.
+				const lower = rows[y + 2]?.[x] === rows[y]![x];
+				style = foregroundAnsi(lower ? bottom : top, mode) + backgroundAnsi(lower ? top : bottom, mode);
+				glyph = lower ? "▄" : "▀";
 			} else if (top) {
-				// Reversed, "▄" is a hole in the terminal's own background color. Only for Apple Terminal, as the hole would
-				// show as a solid patch in terminals with a transparent background.
-				const hole = isAppleTerminalSession();
-				style = (hole ? REVERSE : "") + foregroundAnsi(top, mode);
-				glyph = hole ? "▄" : "▀";
+				style = foregroundAnsi(top, mode);
+				glyph = "▀";
+			} else if (bottom) {
+				style = foregroundAnsi(bottom, mode);
+				glyph = "▄";
 			}
 			if (style !== lastStyle) line += (lastStyle ? RESET : "") + style;
 			line += glyph;
