@@ -18,7 +18,7 @@ git clone https://github.com/kylesullyman/orchestra.git
 cd orchestra
 npm install --ignore-scripts
 npm run build
-./pi-test.sh
+./orchestra.sh
 ```
 
 Then run `/login` to connect a model provider.

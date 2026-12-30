@@ -70,16 +70,16 @@ To publish sessions, use [`badlogic/pi-share-hf`](https://github.com/badlogic/pi
 
 ## Development
 
-Clone the repository, install its dependencies, and run Pi from source:
+Clone the repository, install its dependencies, and run Orchestra from source:
 
 ```bash
-git clone https://github.com/earendil-works/pi
-cd pi
+git clone https://github.com/kylesullyman/orchestra.git
+cd orchestra
 npm install --ignore-scripts
-./pi-test.sh
+./orchestra.sh
 ```
 
-`pi-test.sh` can be called from any directory and preserves the caller's working directory.
+`orchestra.sh` can be called from any directory and preserves the caller's working directory.
 
 Before submitting changes, run:
 

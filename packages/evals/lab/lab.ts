@@ -140,7 +140,7 @@ async function run(args: string[]): Promise<void> {
 		while (next <= reps) {
 			const index = next++;
 			const env = { ...process.env, LAB_SCENARIO: path, LAB_PRESENTATION: values.presentation };
-			const record = await runOnce(index, dir, cwd, join(values["pi-root"], "pi-test.sh"), piArgs, env, scenario);
+			const record = await runOnce(index, dir, cwd, join(values["pi-root"], "orchestra.sh"), piArgs, env, scenario);
 			records.push(record);
 			console.log(line(record));
 		}

@@ -24,7 +24,7 @@ node lab.ts eval "codemode, contract in description" --reps 3
 
 ## How a run works
 
-`run` starts `pi-test.sh` from `--pi-root` (default: this checkout) in an empty temp directory with
+`run` starts `orchestra.sh` from `--pi-root` (default: this checkout) in an empty temp directory with
 `--no-session -p --mode json`, no context files, skills, prompt templates or extensions except `builtin:codemode`,
 and the scenario's tools. Models and sign-ins come from `~/.pi/agent` (`auth.json`), as for pi itself.
 
