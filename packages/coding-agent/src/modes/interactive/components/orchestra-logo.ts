@@ -15,13 +15,16 @@ export interface Drawing {
 	text?: { value: string; column: number; line: number };
 }
 
-/**
- * A logo, and its equally wide version for Apple Terminal. Apple Terminal fills backgrounds exactly but misplaces
- * half blocks, which leaves a thin line wherever a color changes halfway down a cell. That version changes colors between
- * lines instead, apart from the disk slot and the buttons.
- */
+/** A logo, with equally wide versions for the terminals that distort some half blocks. */
 export interface Logo extends Drawing {
-	appleTerminal: Drawing;
+	/** Apple Terminal misplaces half blocks, which leaves thin lines. Only the disk slot and the buttons use them here. */
+	appleTerminal?: Drawing;
+	/**
+	 * Windows Terminal can be set to change text that is close in color to its background
+	 * (`adjustIndistinguishableColors`), which turns one of two similar grays in a cell nearly black or white. Here only
+	 * white shares a cell with another color, and only with blue or black.
+	 */
+	windowsTerminal?: Drawing;
 }
 
 /** The drawing's colors as red, green, blue. They stay fixed across themes and follow the terminal's color mode. */
@@ -35,7 +38,32 @@ export const LOGO_COLORS: Readonly<Record<string, readonly [number, number, numb
 	B: [22, 22, 245],
 };
 
-/** The full logo. In Apple Terminal its face is typed, in the largest letters that fit a line. */
+/** The full logo with colors that change between lines. Its face is typed, in the largest letters that fit a line. */
+const ALIGNED_LOGO: Drawing = {
+	rows: [
+		".....gWWWWWWWWWWWWWWWWWWWWg.",
+		".....gWWWWWWWWWWWWWWWWWWWWg.",
+		"..ggdWWWWBBBBBBBBBBBBBBBWWWg",
+		"..ggdWWWWBBBBBBBBBBBBBBBWWWg",
+		"ggssdWWWBBBBBBBBBBBBBBBBBWWg",
+		"ggssdWWWBBBBBBBBBBBBBBBBBWWg",
+		"ssssdWWWBBBBBBBBBBBBBBBBBWWg",
+		"ssssdWWWBBBBBBBBBBBBBBBBBWWg",
+		"sssmdWWWBBBBBBBBBBBBBBBBBWWg",
+		"sssmdWWWBBBBBBBBBBBBBBBBBWWg",
+		"sssmdWWWWBBBBBBBBBBBBBBBWWWg",
+		"sssmdWWWWBBBBBBBBBBBBBBBWWWg",
+		"sssmdWWWWWWWWWWWWWWWWWWWWWWg",
+		"sssmdWWWWWWWWWWWWWWWWWWWWWWg",
+		"..dddWWWWKWWKWWWKKKKKKKWWWWg",
+		"..dddWWWWWWWWWWWWWWWWWWWWWWg",
+		".....gWWWWWWWWWWWWWWWWWWWWg.",
+		".....gWWWWWWWWWWWWWWWWWWWWg.",
+	],
+	text: { value: "Λ  W  Λ", column: 13, line: 3 },
+};
+
+/** The full logo. */
 export const LOGO: Logo = {
 	rows: [
 		".....sgWWWWWWWWWWWWWWWWWWWg.",
@@ -57,29 +85,30 @@ export const LOGO: Logo = {
 		"....dgWWWWWWWWWWWWWWWWWWWWgg",
 		".....ssggggggggggggggggggss.",
 	],
-	appleTerminal: {
-		rows: [
-			".....gWWWWWWWWWWWWWWWWWWWWg.",
-			".....gWWWWWWWWWWWWWWWWWWWWg.",
-			"..ggdWWWWBBBBBBBBBBBBBBBWWWg",
-			"..ggdWWWWBBBBBBBBBBBBBBBWWWg",
-			"ggssdWWWBBBBBBBBBBBBBBBBBWWg",
-			"ggssdWWWBBBBBBBBBBBBBBBBBWWg",
-			"ssssdWWWBBBBBBBBBBBBBBBBBWWg",
-			"ssssdWWWBBBBBBBBBBBBBBBBBWWg",
-			"sssmdWWWBBBBBBBBBBBBBBBBBWWg",
-			"sssmdWWWBBBBBBBBBBBBBBBBBWWg",
-			"sssmdWWWWBBBBBBBBBBBBBBBWWWg",
-			"sssmdWWWWBBBBBBBBBBBBBBBWWWg",
-			"sssmdWWWWWWWWWWWWWWWWWWWWWWg",
-			"sssmdWWWWWWWWWWWWWWWWWWWWWWg",
-			"..dddWWWWKWWKWWWKKKKKKKWWWWg",
-			"..dddWWWWWWWWWWWWWWWWWWWWWWg",
-			".....gWWWWWWWWWWWWWWWWWWWWg.",
-			".....gWWWWWWWWWWWWWWWWWWWWg.",
-		],
-		text: { value: "Λ  W  Λ", column: 13, line: 3 },
-	},
+	appleTerminal: ALIGNED_LOGO,
+	windowsTerminal: ALIGNED_LOGO,
+};
+
+/**
+ * The startup header's logo, where the terminal cannot show the full one as a picture. It needs no version for Windows
+ * Terminal, as it keeps to the same rule itself.
+ */
+export const MEDIUM_LOGO: Logo = {
+	rows: [
+		"...gWWWWWWWWWWWWWWWg.",
+		"...gWWWWWWWWWWWWWWWg.",
+		"ggdWWBBBBBBBBBBBBBWWg",
+		"ggdWBBBBBBBBBBBBBBBWg",
+		"ssdWBBBBBBBBBBBBBBBWg",
+		"ssdWBBBBBBBBBBBBBBBWg",
+		"smdWBBBBBBBBBBBBBBBWg",
+		"smdWWBBBBBBBBBBBBBWWg",
+		".ddWWWWWWWWWWWWWWWWWg",
+		".ddWWKWKWWWKKKKKKWWWg",
+		"...gWWWWWWWWWWWWWWWg.",
+		"...gWWWWWWWWWWWWWWWg.",
+	],
+	text: { value: "Λ  W  Λ", column: 8, line: 2 },
 };
 
 /** The logo for narrow terminals and for Apple Terminal's startup header. Its face is typed, as it is too small to draw in pixels. */
@@ -110,13 +139,27 @@ export const SMALL_LOGO: Logo = {
 		],
 		text: { value: "^ w ^", column: 4, line: 2 },
 	},
+	windowsTerminal: {
+		rows: [
+			"..WWWWWWWWW",
+			"..WBBBBBBBW",
+			"gdWBBBBBBBW",
+			"gdWBBBBBBBW",
+			"mdWBBBBBBBW",
+			"mdWWWWWWWWW",
+			"ddWKKKWKWKW",
+			"ddWWWWWWWWW",
+		],
+		text: { value: "^ w ^", column: 4, line: 1 },
+	},
 };
 
 const RESET = "\x1b[0m";
 
 /** The version of the logo that this terminal shows. */
 export function logoDrawing(logo: Logo): Drawing {
-	return isAppleTerminalSession() ? logo.appleTerminal : logo;
+	if (isAppleTerminalSession()) return logo.appleTerminal ?? logo;
+	return process.env.WT_SESSION ? (logo.windowsTerminal ?? logo) : logo;
 }
 
 /** Renders the logo, one string per terminal line, each as wide as the logo. */

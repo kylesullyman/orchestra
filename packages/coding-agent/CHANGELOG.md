@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Changed the startup header, first-time setup and the header's click animation to show the Orchestra computer instead of the pi logo, also in Apple Terminal. The startup header shows a small version of it in Apple Terminal and in narrow terminals.
+- Changed the startup header, first-time setup and the header's click animation to show the Orchestra computer instead of the pi logo, also in Apple Terminal. The startup header shows a smaller version of it, or a scaled-down picture of it in terminals with Kitty graphics, such as Ghostty.
 
 ## [1.12.0] - 2026-12-25
 
