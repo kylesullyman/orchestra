@@ -1,4 +1,10 @@
-import { backgroundAnsi, type Component, foregroundAnsi, rgbColor } from "@earendil-works/pi-tui";
+import {
+	backgroundAnsi,
+	type Component,
+	foregroundAnsi,
+	isAppleTerminalSession,
+	rgbColor,
+} from "@earendil-works/pi-tui";
 import { theme } from "../theme/theme.ts";
 
 /** A pixel drawing of the Orchestra computer. Each terminal cell shows two square pixels, one above the other. */
@@ -60,8 +66,14 @@ export const SMALL_LOGO: Logo = {
 };
 
 const RESET = "\x1b[0m";
+const REVERSE = "\x1b[7m";
 
-/** Renders the logo, one string per terminal line, each as wide as the logo. */
+/**
+ * Renders the logo, one string per terminal line, each as wide as the logo.
+ *
+ * Apple Terminal fills backgrounds exactly but draws "▀" about a seventh of a line too low, so the color below it also
+ * shows above it. "▄" is nearly in place there. So a cell of two colors is "▄" on the upper pixel's background.
+ */
 export function logoLines(logo: Logo): string[] {
 	const mode = theme.getColorMode();
 	const color = (pixel: string) => (pixel === "." ? undefined : rgbColor(...LOGO_COLORS[pixel]!));
@@ -80,14 +92,16 @@ export function logoLines(logo: Logo): string[] {
 				style = `\x1b[1m${foregroundAnsi(color("W")!, mode)}${backgroundAnsi(top, mode)}`;
 				glyph = letter;
 			} else if (top && logo.rows[y]![x] === logo.rows[y + 1]![x]) {
-				// A background fills the whole cell. Block glyphs leave gaps between lines in some terminals.
 				style = backgroundAnsi(top, mode);
-			} else if (top) {
-				style = foregroundAnsi(top, mode) + (bottom ? backgroundAnsi(bottom, mode) : "");
-				glyph = "▀";
 			} else if (bottom) {
-				style = foregroundAnsi(bottom, mode);
+				style = foregroundAnsi(bottom, mode) + (top ? backgroundAnsi(top, mode) : "");
 				glyph = "▄";
+			} else if (top) {
+				// Reversed, "▄" is a hole in the terminal's own background color. Only for Apple Terminal, as the hole would
+				// show as a solid patch in terminals with a transparent background.
+				const hole = isAppleTerminalSession();
+				style = (hole ? REVERSE : "") + foregroundAnsi(top, mode);
+				glyph = hole ? "▄" : "▀";
 			}
 			if (style !== lastStyle) line += (lastStyle ? RESET : "") + style;
 			line += glyph;

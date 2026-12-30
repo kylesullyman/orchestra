@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from "node:util";
 import { type TuiMouseEvent, visibleWidth } from "@earendil-works/pi-tui";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { LOGO, type Logo, logoLines, SMALL_LOGO } from "../src/modes/interactive/components/orchestra-logo.ts";
 import { StartupHeader } from "../src/modes/interactive/components/startup-header.ts";
 import { initTheme } from "../src/modes/interactive/theme/theme.ts";
@@ -27,6 +27,28 @@ describe("logoLines", () => {
 		const lines = logoLines(logo);
 		expect(lines).toHaveLength(logo.rows.length / 2);
 		expect(lines.map((line) => visibleWidth(line))).toEqual(lines.map(() => width));
+	});
+
+	describe("in Apple Terminal, which draws the upper half block too low", () => {
+		const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+		afterEach(() => {
+			Object.defineProperty(process, "platform", platform);
+		});
+
+		it("draws without the upper half block", () => {
+			expect(logoLines(LOGO).join("")).toContain("▀");
+			Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
+			vi.stubEnv("TERM_PROGRAM", "Apple_Terminal");
+			for (const logo of [LOGO, SMALL_LOGO]) {
+				const lines = logoLines(logo);
+				expect(lines.join("")).not.toContain("▀");
+				expect(lines.map((line) => visibleWidth(line))).toEqual(lines.map(() => logo.rows[0]!.length));
+			}
+		});
+	});
+
+	it("draws the upper half block only over the terminal's own background", () => {
+		expect(logoLines(LOGO).join("\n")).not.toMatch(/\x1b\[48;[\d;]*m▀/);
 	});
 
 	it("types the small logo's face", () => {
