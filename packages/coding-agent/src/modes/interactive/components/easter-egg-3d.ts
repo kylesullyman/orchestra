@@ -16,25 +16,26 @@ import { theme } from "../theme/theme.ts";
 import { ARMIN_HEIGHT, ARMIN_WIDTH, isArminPixel } from "./armin.ts";
 import { RADIUS_RAINBOW, type RadiusColors, radiusCaptions, radiusFrame } from "./easter-egg-radius.ts";
 import { formatKeyText } from "./keybinding-hints.ts";
+import { LOGO, LOGO_COLORS } from "./orchestra-logo.ts";
 
 /**
- * Fullscreen 3D easter eggs: the pi logo (header logo click), Armin (/arminsayshi), and the Pi → Radius morph
+ * Fullscreen 3D easter eggs: the Orchestra logo (header logo click), Armin (/arminsayshi), and the Pi → Radius morph
  * (/radius). All are bitmaps built from one block per pixel. The current screen dissolves into braille dust while
  * the model plays in the center. Leaving plays the same timeline backwards, so the screen reassembles.
  *
- * The pi logo and Armin spin while their blocks play a sliding puzzle. The morph holds the camera still at a
+ * The Orchestra logo and Armin spin while their blocks play a sliding puzzle. The morph holds the camera still at a
  * three-quarter view while the pi logo's blocks rearrange into the Radius logo (see easter-egg-radius.ts). Its
  * captions decode out of braille dust below the finished logo: "Radius extends your Pi", Radius's features one
  * at a time, "enter to sign up" unless Radius is already signed in,
  * and last the hint to leave. Where it offers sign-up, Enter or a click anywhere closes the easter egg at once and
  * starts the login, also before the offer shows; elsewhere both leave.
  *
- * The pi logo lifts off the header, flies to the center, and grows; the dust spreads out from the header logo.
- * Armin and the morph grow out of a speck at the center; the dust spreads out from the center.
+ * The Orchestra logo lifts off the header, flies to the center, and grows; the dust spreads out from the header logo.
+ * Armin, the morph, and the logo where the header shows its small version grow out of a speck at the center; the dust spreads out from the center.
  *
  * The blocks are drawn per braille dot: boxes by ray casting, the morph's prisms by scan conversion, into one depth
  * buffer. A braille cell holds 2x4 roughly square dots, so one pixel of a half-block bitmap is exactly 2x2 dots,
- * and the header logo (4x2 cells) is 8x8 dots when it lifts off.
+ * and the header logo (28x9 cells) is 56x36 dots when it lifts off.
  */
 
 export type Rgb = readonly [number, number, number];
@@ -225,14 +226,13 @@ function createModel(
 const CORAL: Rgb = [228, 138, 122];
 const BLUE: Rgb = [79, 142, 179];
 const YELLOW: Rgb = [234, 182, 93];
-const PI_LOGO_PIXELS = ["ccc.", "b.c.", "bb.y", "b..y"];
-const PI_LOGO_COLORS: Record<string, Rgb> = { c: CORAL, b: BLUE, y: YELLOW };
 
-function piLogoModel(origin: { column: number; row: number }): Model {
-	return createModel(4, 4, (column, row) => PI_LOGO_COLORS[PI_LOGO_PIXELS[row]![column]!], {
-		cameraDistance: 10,
-		widthShare: 0.35,
-		puzzleMoves: (random) => (random < 0.4 ? 2 : 1),
+function logoModel(origin: { column: number; row: number } | undefined): Model {
+	return createModel(LOGO.rows[0]!.length, LOGO.rows.length, (column, row) => LOGO_COLORS[LOGO.rows[row]![column]!], {
+		// Far enough that the perspective stays mild for a model 28 blocks wide.
+		cameraDistance: 70,
+		widthShare: 0.6,
+		puzzleMoves: (random, blockCount) => Math.round(blockCount * (0.03 + random * 0.04)),
 		origin,
 	});
 }
@@ -1115,10 +1115,11 @@ class BlockRaster {
 }
 
 /**
- * Which easter egg to play. The pi logo lifts off the header logo, whose top-left cell is at `column`, `row`.
+ * Which easter egg to play. The logo lifts off the header's full logo, whose top-left cell is `origin`. Without it,
+ * the logo grows out of the center.
  */
 export type EasterEgg3d =
-	| { kind: "pi-logo"; column: number; row: number }
+	| { kind: "logo"; origin: { column: number; row: number } | undefined }
 	| { kind: "armin" }
 	| { kind: "radius"; onLogin: (() => void) | undefined };
 
@@ -1149,7 +1150,7 @@ export async function playEasterEgg3d(tui: TUI, screen: readonly string[], egg: 
 			? arminModel(toRgb(theme.colors.accent))
 			: egg.kind === "radius"
 				? radiusModel(egg.onLogin)
-				: piLogoModel({ column: egg.column, row: egg.row });
+				: logoModel(egg.origin);
 	const animation = new EasterEgg3dAnimation(tui, screen, model, colors, () => {
 		playing = false;
 		overlay.hide();

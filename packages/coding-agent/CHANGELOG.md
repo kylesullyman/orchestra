@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Changed the startup header, first-time setup and the header's click animation to show the Orchestra computer instead of the pi logo, also in Apple Terminal. Narrow terminals show a smaller version.
+
 ## [1.12.0] - 2026-12-25
 
 ### Changed

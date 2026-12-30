@@ -6,6 +6,7 @@ an open-source agent harness by Earendil Inc., and I am customizing it to fit ho
 ## What is different from pi
 
 - Runs as `orchestra` and keeps its settings, logins and sessions in `~/.orchestra`, separate from a pi install.
+- Shows its own logo, a computer with a face, in place of pi's.
 
 This list grows as I add features. Everything else comes from pi. The commit history shows which changes are mine.
 

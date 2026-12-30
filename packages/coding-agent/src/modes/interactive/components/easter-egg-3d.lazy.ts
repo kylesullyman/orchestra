@@ -16,9 +16,9 @@ function playEasterEgg3d(tui: TUI, egg: EasterEgg3d): boolean {
 	return true;
 }
 
-/** Plays the 3D pi logo, lifting off the header logo whose top-left cell is at `column`, `row`. */
-export function playPiLogo3d(tui: TUI, column: number, row: number): void {
-	playEasterEgg3d(tui, { kind: "pi-logo", column, row });
+/** Plays the 3D logo. It lifts off the header's full logo, whose top-left cell is `origin`, or grows out of the center. */
+export function playLogo3d(tui: TUI, origin: { column: number; row: number } | undefined): void {
+	playEasterEgg3d(tui, { kind: "logo", origin });
 }
 
 /**
